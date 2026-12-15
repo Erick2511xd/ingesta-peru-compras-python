@@ -1,0 +1,46 @@
+import pandas as pd
+from src.ingesta import limpiar_datos, normalizar_nombre_columna
+
+
+def test_normalizar_nombre_columna():
+    assert normalizar_nombre_columna("ORDEN ELECTRÓNICA") == "orden_electronica"
+    assert normalizar_nombre_columna("  FECHA_FORMALIZACIÓN ") == "fecha_formalizacion"
+
+
+def test_limpiar_datos_separa_cuarentena():
+    df_prueba = pd.DataFrame({
+        "ORDEN ELECTRÓNICA": ["OCAM-2026-1", "OCAM-2026-2", "OCAM-2026-3"],
+        "RUC_PROVEEDOR": ["20123456789", "123", "20987654321"],
+        "RUC_ENTIDAD": ["20100011122", "20100011122", "20100011122"],
+        "SUB_TOTAL": [100.0, 50.0, -10.0],
+        "IGV": [18.0, 9.0, -1.8],
+        "TOTAL": [118.0, 59.0, -11.8],
+        "FECHA_PROCESO": ["2026-08-01", "2026-08-02", "2026-08-03"],
+        "FECHA_FORMALIZACIÓN": ["2026-08-05", "2026-08-06", "2026-08-07"],
+        "FECHA_ÚLTIMO_ESTADO": ["2026-08-10", "2026-08-11", "2026-08-12"],
+    })
+
+    df_limpio, df_cuarentena = limpiar_datos(df_prueba)
+
+    assert len(df_limpio) == 1
+    assert len(df_cuarentena) == 2
+    assert df_limpio.iloc[0]["orden_electronica"] == "OCAM-2026-1"
+
+
+def test_limpiar_datos_elimina_duplicados():
+    df_duplicado = pd.DataFrame({
+        "ORDEN ELECTRÓNICA": ["OCAM-2026-1", "OCAM-2026-1"],
+        "RUC_PROVEEDOR": ["20123456789", "20123456789"],
+        "RUC_ENTIDAD": ["20100011122", "20100011122"],
+        "SUB_TOTAL": [100.0, 200.0],
+        "IGV": [18.0, 36.0],
+        "TOTAL": [118.0, 236.0],
+        "FECHA_PROCESO": ["2026-08-01", "2026-08-01"],
+        "FECHA_FORMALIZACIÓN": ["2026-08-05", "2026-08-05"],
+        "FECHA_ÚLTIMO_ESTADO": ["2026-08-10", "2026-08-10"],
+    })
+
+    df_limpio, _ = limpiar_datos(df_duplicado)
+
+    assert len(df_limpio) == 1
+    assert df_limpio.iloc[0]["total"] == 236.0

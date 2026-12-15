@@ -9,7 +9,6 @@ RUTA_LOG = BASE_DIR / "logs" / "ingesta.log"
 RUTA_DATA = BASE_DIR / "data" / "raw"
 RUTA_DB = BASE_DIR / "data" / "peru_compras.duckdb"
 
-
 def configurar_logs():
     RUTA_LOG.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
@@ -21,7 +20,6 @@ def configurar_logs():
             logging.StreamHandler(),
         ],
     )
-
 
 def leer_csv() -> pd.DataFrame:
     archivos = list(RUTA_DATA.glob("*.csv"))
@@ -40,14 +38,12 @@ def leer_csv() -> pd.DataFrame:
     logging.info(f"Total consolidado: {len(df_total)} filas")
     return df_total
 
-
 def normalizar_nombre_columna(nombre: str) -> str:
     sin_tildes = "".join(
         c for c in unicodedata.normalize("NFD", nombre)
         if unicodedata.category(c) != "Mn"
     )
     return sin_tildes.strip().lower().replace(" ", "_")
-
 
 def limpiar_datos(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     logging.info("Iniciando limpieza y validacion de calidad...")
@@ -68,13 +64,13 @@ def limpiar_datos(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         df[col] = pd.to_datetime(df[col], errors="coerce")
 
     for col in ["ruc_proveedor", "ruc_entidad"]:
-        df[col] = df[col].astype(str).str.replace(r"\.0$", "", regex=True).str.strip().str.zfill(11)
+        df[col] = df[col].astype(str).str.replace(r"\.0$", "", regex=True).str.strip()
 
     condicion_valida = (
         df["orden_electronica"].notna()
         & (df["total"] > 0)
-        & (df["ruc_proveedor"].str.len() == 11)
-        & (df["ruc_entidad"].str.len() == 11)
+        & df["ruc_proveedor"].str.match(r"^(10|20)\d{9}$", na=False)
+        & df["ruc_entidad"].str.match(r"^(10|20)\d{9}$", na=False)
     )
 
     df_limpio = df[condicion_valida].copy()
@@ -85,7 +81,6 @@ def limpiar_datos(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     return df_limpio, df_cuarentena
 
-
 def cargar_a_duckdb(df_limpio: pd.DataFrame, df_cuarentena: pd.DataFrame):
     logging.info(f"Conectando a la base de datos: {RUTA_DB.name}")
     with duckdb.connect(str(RUTA_DB)) as con:
@@ -94,7 +89,6 @@ def cargar_a_duckdb(df_limpio: pd.DataFrame, df_cuarentena: pd.DataFrame):
 
         total_db = con.execute("SELECT COUNT(*) FROM ordenes_limpias").fetchone()[0]
         logging.info(f"Carga finalizada. Filas verificadas en 'ordenes_limpias': {total_db}")
-
 
 if __name__ == "__main__":
     configurar_logs()
