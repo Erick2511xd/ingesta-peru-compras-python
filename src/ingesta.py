@@ -1,10 +1,14 @@
 import logging
+import unicodedata
 from pathlib import Path
+import duckdb
 import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 RUTA_LOG = BASE_DIR / "logs" / "ingesta.log"
 RUTA_DATA = BASE_DIR / "data" / "raw"
+RUTA_DB = BASE_DIR / "data" / "peru_compras.duckdb"
+
 
 def configurar_logs():
     RUTA_LOG.parent.mkdir(parents=True, exist_ok=True)
@@ -18,7 +22,8 @@ def configurar_logs():
         ],
     )
 
-def leer_csv():
+
+def leer_csv() -> pd.DataFrame:
     archivos = list(RUTA_DATA.glob("*.csv"))
     if not archivos:
         logging.error("No hay archivos CSV en data/raw")
@@ -35,12 +40,69 @@ def leer_csv():
     logging.info(f"Total consolidado: {len(df_total)} filas")
     return df_total
 
+
+def normalizar_nombre_columna(nombre: str) -> str:
+    sin_tildes = "".join(
+        c for c in unicodedata.normalize("NFD", nombre)
+        if unicodedata.category(c) != "Mn"
+    )
+    return sin_tildes.strip().lower().replace(" ", "_")
+
+
+def limpiar_datos(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    logging.info("Iniciando limpieza y validacion de calidad...")
+    df = df.copy()
+
+    df.columns = [normalizar_nombre_columna(col) for col in df.columns]
+
+    filas_antes = len(df)
+    df = df.drop_duplicates(subset=["orden_electronica"], keep="last")
+    duplicados = filas_antes - len(df)
+    if duplicados > 0:
+        logging.warning(f"Se eliminaron {duplicados} ordenes duplicadas.")
+
+    for col in ["sub_total", "igv", "total"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    for col in ["fecha_proceso", "fecha_formalizacion", "fecha_ultimo_estado"]:
+        df[col] = pd.to_datetime(df[col], errors="coerce")
+
+    for col in ["ruc_proveedor", "ruc_entidad"]:
+        df[col] = df[col].astype(str).str.replace(r"\.0$", "", regex=True).str.strip().str.zfill(11)
+
+    condicion_valida = (
+        df["orden_electronica"].notna()
+        & (df["total"] > 0)
+        & (df["ruc_proveedor"].str.len() == 11)
+        & (df["ruc_entidad"].str.len() == 11)
+    )
+
+    df_limpio = df[condicion_valida].copy()
+    df_cuarentena = df[~condicion_valida].copy()
+
+    logging.info(f"Registros validos listos para carga: {len(df_limpio)}")
+    logging.warning(f"Registros enviados a cuarentena: {len(df_cuarentena)}")
+
+    return df_limpio, df_cuarentena
+
+
+def cargar_a_duckdb(df_limpio: pd.DataFrame, df_cuarentena: pd.DataFrame):
+    logging.info(f"Conectando a la base de datos: {RUTA_DB.name}")
+    with duckdb.connect(str(RUTA_DB)) as con:
+        con.execute("CREATE OR REPLACE TABLE ordenes_limpias AS SELECT * FROM df_limpio")
+        con.execute("CREATE OR REPLACE TABLE ordenes_cuarentena AS SELECT * FROM df_cuarentena")
+
+        total_db = con.execute("SELECT COUNT(*) FROM ordenes_limpias").fetchone()[0]
+        logging.info(f"Carga finalizada. Filas verificadas en 'ordenes_limpias': {total_db}")
+
+
 if __name__ == "__main__":
     configurar_logs()
     logging.info("Inicio de la ingesta")
     try:
-        df = leer_csv()
-        logging.info(f"Columnas detectadas: {list(df.columns)}")
+        df_crudo = leer_csv()
+        df_limpio, df_cuarentena = limpiar_datos(df_crudo)
+        cargar_a_duckdb(df_limpio, df_cuarentena)
+        logging.info("Pipeline finalizado exitosamente.")
     except Exception as e:
         logging.critical(f"Error en el proceso: {e}")
-
