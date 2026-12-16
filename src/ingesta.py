@@ -71,15 +71,24 @@ def limpiar_datos(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     for col in ["ruc_proveedor", "ruc_entidad"]:
         df[col] = df[col].astype(str).str.replace(r"\.0$", "", regex=True).str.strip()
 
-    condicion_valida = (
-        df["orden_electronica"].notna()
-        & (df["total"] > 0)
-        & df["ruc_proveedor"].str.match(r"^(10|20)\d{9}$", na=False)
-        & df["ruc_entidad"].str.match(r"^(10|20)\d{9}$", na=False)
-    )
+    # 1. Reglas individuales
+    regla_orden = df["orden_electronica"].notna()
+    regla_total = df["total"] > 0
+    regla_ruc_prov = df["ruc_proveedor"].str.match(r"^(10|20)\d{9}$", na=False)
+    regla_ruc_ent = df["ruc_entidad"].str.match(r"^(10|20)\d{9}$", na=False)
+
+    condicion_valida = regla_orden & regla_total & regla_ruc_prov & regla_ruc_ent
 
     df_limpio = df[condicion_valida].copy()
     df_cuarentena = df[~condicion_valida].copy()
+
+    # 2. Asignar motivo(s) de rechazo a las filas en cuarentena
+    df_cuarentena["motivo_rechazo"] = ""
+    df_cuarentena.loc[~regla_orden, "motivo_rechazo"] += "orden sin numero; "
+    df_cuarentena.loc[~regla_total, "motivo_rechazo"] += "total no positivo; "
+    df_cuarentena.loc[~regla_ruc_prov, "motivo_rechazo"] += "RUC proveedor invalido; "
+    df_cuarentena.loc[~regla_ruc_ent, "motivo_rechazo"] += "RUC entidad invalido; "
+    df_cuarentena["motivo_rechazo"] = df_cuarentena["motivo_rechazo"].str.rstrip("; ")
 
     logging.info(f"Registros validos listos para carga: {len(df_limpio)}")
     logging.warning(f"Registros enviados a cuarentena: {len(df_cuarentena)}")

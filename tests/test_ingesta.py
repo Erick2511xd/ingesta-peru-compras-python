@@ -25,6 +25,8 @@ def test_limpiar_datos_separa_cuarentena():
     assert len(df_limpio) == 1
     assert len(df_cuarentena) == 2
     assert df_limpio.iloc[0]["orden_electronica"] == "OCAM-2026-1"
+    assert df_cuarentena.iloc[0]["motivo_rechazo"] == "RUC proveedor invalido"
+    assert df_cuarentena.iloc[1]["motivo_rechazo"] == "total no positivo"
 
 
 def test_limpiar_datos_elimina_duplicados():
