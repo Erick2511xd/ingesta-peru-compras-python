@@ -21,8 +21,8 @@ Pipeline ETL automatizado en Python para extraer, limpiar, validar y cargar órd
 ## Reglas de Calidad y Transformación Implementadas
 
 1. **Estandarización de Esquema:** Normalización de encabezados eliminando tildes y espacios hacia formato `snake_case`.
-2. **Deduplicación:** Eliminación de registros duplicados por `orden_electronica` conservando la última actualización.
-3. **Validación Tributaria (RUC):** Verificación estricta mediante expresión regular (`^(10|20)\d{9}$`) para garantizar que proveedores y entidades cuenten con 11 dígitos válidos en Perú.
+2. **Deduplicación:** Eliminación de registros duplicados por `orden_electronica` conservando la última aparición registrada en los archivos consolidados (`keep="last"`).
+3. **Validación de Formato Tributario (RUC):** Verificación mediante expresión regular (`^(10|20)\d{9}$`) para validar que proveedores y entidades cuenten con 11 dígitos e inicien con prefijo válido de persona natural (10) o jurídica (20) en Perú.
 4. **Integridad Financiera:** Conversión de tipos numéricos (`sub_total`, `igv`, `total`) y descarte de órdenes con montos iguales o menores a cero.
 5. **Patrón Cuarentena:** Los registros válidos se cargan en la tabla `ordenes_limpias`, mientras que los defectuosos se aíslan en `ordenes_cuarentena` para auditoría sin detener el pipeline.
 

@@ -1,4 +1,6 @@
 import pandas as pd
+import pytest
+from src import ingesta
 from src.ingesta import limpiar_datos, normalizar_nombre_columna
 
 
@@ -46,3 +48,10 @@ def test_limpiar_datos_elimina_duplicados():
 
     assert len(df_limpio) == 1
     assert df_limpio.iloc[0]["total"] == 236.0
+
+
+def test_leer_csv_sin_archivos_lanza_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(ingesta, "RUTA_DATA", tmp_path)
+
+    with pytest.raises(FileNotFoundError):
+        ingesta.leer_csv()
