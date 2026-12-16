@@ -1,3 +1,5 @@
+from pathlib import Path
+import duckdb
 import pandas as pd
 import pytest
 from src import ingesta
@@ -55,3 +57,20 @@ def test_leer_csv_sin_archivos_lanza_error(tmp_path, monkeypatch):
 
     with pytest.raises(FileNotFoundError):
         ingesta.leer_csv()
+
+def test_pipeline_completo_con_csv_de_muestra(tmp_path, monkeypatch):
+    ruta_muestra = Path(__file__).resolve().parent.parent / "data" / "sample"
+    ruta_db = tmp_path / "prueba.duckdb"
+    monkeypatch.setattr(ingesta, "RUTA_DATA", ruta_muestra)
+    monkeypatch.setattr(ingesta, "RUTA_DB", ruta_db)
+
+    df_crudo = ingesta.leer_csv()
+    df_limpio, df_cuarentena = ingesta.limpiar_datos(df_crudo)
+    ingesta.cargar_a_duckdb(df_limpio, df_cuarentena)
+
+    with duckdb.connect(str(ruta_db)) as con:
+        total_limpias = con.execute("SELECT COUNT(*) FROM ordenes_limpias").fetchone()[0]
+        total_cuarentena = con.execute("SELECT COUNT(*) FROM ordenes_cuarentena").fetchone()[0]
+
+    assert total_limpias == 4
+    assert total_cuarentena == 3
