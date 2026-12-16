@@ -30,7 +30,7 @@ Pipeline ETL automatizado en Python para extraer, limpiar, validar y cargar órd
 
 1. **Clonar el repositorio y activar el entorno virtual:**
    ```bash
-   git clone git clone https://github.com/Erick2511xd/ingesta-peru-compras-python.git
+   git clone https://github.com/Erick2511xd/ingesta-peru-compras-python.git
    cd ingesta-peru-compras-python
    python -m venv .venv
    .venv\Scripts\activate
