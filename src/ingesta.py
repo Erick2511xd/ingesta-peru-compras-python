@@ -1,4 +1,5 @@
 import logging
+import sys
 import unicodedata
 from pathlib import Path
 import duckdb
@@ -8,6 +9,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 RUTA_LOG = BASE_DIR / "logs" / "ingesta.log"
 RUTA_DATA = BASE_DIR / "data" / "raw"
 RUTA_DB = BASE_DIR / "data" / "peru_compras.duckdb"
+
 
 def configurar_logs():
     RUTA_LOG.parent.mkdir(parents=True, exist_ok=True)
@@ -20,6 +22,7 @@ def configurar_logs():
             logging.StreamHandler(),
         ],
     )
+
 
 def leer_csv() -> pd.DataFrame:
     archivos = list(RUTA_DATA.glob("*.csv"))
@@ -38,12 +41,14 @@ def leer_csv() -> pd.DataFrame:
     logging.info(f"Total consolidado: {len(df_total)} filas")
     return df_total
 
+
 def normalizar_nombre_columna(nombre: str) -> str:
     sin_tildes = "".join(
         c for c in unicodedata.normalize("NFD", nombre)
         if unicodedata.category(c) != "Mn"
     )
     return sin_tildes.strip().lower().replace(" ", "_")
+
 
 def limpiar_datos(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     logging.info("Iniciando limpieza y validacion de calidad...")
@@ -81,6 +86,7 @@ def limpiar_datos(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     return df_limpio, df_cuarentena
 
+
 def cargar_a_duckdb(df_limpio: pd.DataFrame, df_cuarentena: pd.DataFrame):
     logging.info(f"Conectando a la base de datos: {RUTA_DB.name}")
     with duckdb.connect(str(RUTA_DB)) as con:
@@ -89,6 +95,7 @@ def cargar_a_duckdb(df_limpio: pd.DataFrame, df_cuarentena: pd.DataFrame):
 
         total_db = con.execute("SELECT COUNT(*) FROM ordenes_limpias").fetchone()[0]
         logging.info(f"Carga finalizada. Filas verificadas en 'ordenes_limpias': {total_db}")
+
 
 if __name__ == "__main__":
     configurar_logs()
@@ -100,3 +107,4 @@ if __name__ == "__main__":
         logging.info("Pipeline finalizado exitosamente.")
     except Exception as e:
         logging.critical(f"Error en el proceso: {e}")
+        sys.exit(1)
