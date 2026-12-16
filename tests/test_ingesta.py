@@ -58,6 +58,7 @@ def test_leer_csv_sin_archivos_lanza_error(tmp_path, monkeypatch):
     with pytest.raises(FileNotFoundError):
         ingesta.leer_csv()
 
+
 def test_pipeline_completo_con_csv_de_muestra(tmp_path, monkeypatch):
     ruta_muestra = Path(__file__).resolve().parent.parent / "data" / "sample"
     ruta_db = tmp_path / "prueba.duckdb"
@@ -74,3 +75,24 @@ def test_pipeline_completo_con_csv_de_muestra(tmp_path, monkeypatch):
 
     assert total_limpias == 4
     assert total_cuarentena == 3
+
+
+def test_limpiar_datos_detecta_igv_inconsistente_y_total_no_numerico():
+    df_prueba = pd.DataFrame({
+        "ORDEN ELECTRÓNICA": ["OCAM-1", "OCAM-2", "OCAM-3"],
+        "RUC_PROVEEDOR": ["20123456789"] * 3,
+        "RUC_ENTIDAD": ["20100011122"] * 3,
+        "SUB_TOTAL": [100.0, 100.0, 100.0],
+        "IGV": [18.0, 18.0, 18.0],
+        "TOTAL": [118.0, 150.0, "abc"],
+        "FECHA_PROCESO": ["2026-08-01"] * 3,
+        "FECHA_FORMALIZACIÓN": ["2026-08-05"] * 3,
+        "FECHA_ÚLTIMO_ESTADO": ["2026-08-10"] * 3,
+    })
+
+    df_limpio, df_cuarentena = limpiar_datos(df_prueba)
+
+    assert len(df_limpio) == 1
+    motivos = dict(zip(df_cuarentena["orden_electronica"], df_cuarentena["motivo_rechazo"]))
+    assert motivos["OCAM-2"] == "sub_total + igv distinto de total"
+    assert "total no numerico" in motivos["OCAM-3"]

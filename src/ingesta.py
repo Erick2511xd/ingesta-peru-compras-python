@@ -9,6 +9,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 RUTA_LOG = BASE_DIR / "logs" / "ingesta.log"
 RUTA_DATA = BASE_DIR / "data" / "raw"
 RUTA_DB = BASE_DIR / "data" / "peru_compras.duckdb"
+TOLERANCIA_IGV = 0.05  # diferencia maxima aceptada por redondeo (soles)
 
 
 def configurar_logs():
@@ -73,11 +74,18 @@ def limpiar_datos(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     # 1. Reglas individuales
     regla_orden = df["orden_electronica"].notna()
+    regla_total_numerico = df["total"].notna()
     regla_total = df["total"] > 0
+    montos_completos = df[["sub_total", "igv", "total"]].notna().all(axis=1)
+    regla_igv = (
+        (df["sub_total"] + df["igv"] - df["total"]).abs() <= TOLERANCIA_IGV
+    ) | ~montos_completos
     regla_ruc_prov = df["ruc_proveedor"].str.match(r"^(10|20)\d{9}$", na=False)
     regla_ruc_ent = df["ruc_entidad"].str.match(r"^(10|20)\d{9}$", na=False)
 
-    condicion_valida = regla_orden & regla_total & regla_ruc_prov & regla_ruc_ent
+    condicion_valida = (
+        regla_orden & regla_total & regla_igv & regla_ruc_prov & regla_ruc_ent
+    )
 
     df_limpio = df[condicion_valida].copy()
     df_cuarentena = df[~condicion_valida].copy()
@@ -85,7 +93,9 @@ def limpiar_datos(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     # 2. Asignar motivo(s) de rechazo a las filas en cuarentena
     df_cuarentena["motivo_rechazo"] = ""
     df_cuarentena.loc[~regla_orden, "motivo_rechazo"] += "orden sin numero; "
-    df_cuarentena.loc[~regla_total, "motivo_rechazo"] += "total no positivo; "
+    df_cuarentena.loc[~regla_total_numerico, "motivo_rechazo"] += "total no numerico; "
+    df_cuarentena.loc[regla_total_numerico & ~regla_total, "motivo_rechazo"] += "total no positivo; "
+    df_cuarentena.loc[~regla_igv, "motivo_rechazo"] += "sub_total + igv distinto de total; "
     df_cuarentena.loc[~regla_ruc_prov, "motivo_rechazo"] += "RUC proveedor invalido; "
     df_cuarentena.loc[~regla_ruc_ent, "motivo_rechazo"] += "RUC entidad invalido; "
     df_cuarentena["motivo_rechazo"] = df_cuarentena["motivo_rechazo"].str.rstrip("; ")
