@@ -1,4 +1,5 @@
 # Pipeline de Ingesta y Calidad de Datos — PERÚ COMPRAS
+![CI - Pruebas Unitarias](https://github.com/Erick2511xd/ingesta-peru-compras-python/actions/workflows/ci.yml/badge.svg)
 
 Pipeline ETL automatizado en Python para extraer, limpiar, validar y cargar órdenes de compra electrónicas de **PERÚ COMPRAS** hacia una base de datos analítica local (**DuckDB**), implementando separación de datos en cuarentena, observabilidad mediante `logging` y pruebas unitarias con `pytest`.
 
