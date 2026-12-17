@@ -65,3 +65,11 @@ Si el pipeline falla (por ejemplo, si no hay archivos CSV en `data/raw/`), regis
    ```bash
    python src/ingesta.py
    ```
+
+## Decisiones de diseño y limitaciones
+
+- **Carga completa, no incremental:** cada ejecución recrea las tablas (`CREATE OR REPLACE`). Es idempotente y simple, pero con grandes volúmenes convendría una carga incremental o un upsert.
+- **Deduplicación por orden de lectura:** `keep="last"` conserva la última fila según el orden de los archivos, no según una fecha de actualización.
+- **RUC validado solo por formato:** no se verifica el dígito verificador ni la existencia en SUNAT.
+- **Codificación fija:** los CSV se leen con `latin-1`, que es la que usan los reportes de PERÚ COMPRAS.
+- **Tolerancia del IGV:** 0.05 soles, configurable con la constante `TOLERANCIA_IGV`.
